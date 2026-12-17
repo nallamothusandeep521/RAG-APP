@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RAG Assistant</title>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#111c24;--side:#16242e;--card:#1f313d;--line:#304654;--text:#e7eff2;--mute:#93a9b5;--accent:#f2c14e;--on:#17222a;--bad:#e5645a;--ok:#4cc38a}
+:root[data-theme=light]{color-scheme:light;--bg:#fbfcfd;--side:#edf2f4;--card:#fff;--line:#d3dee3;--text:#17262f;--mute:#566d79;--accent:#e0a81e}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font:15px/1.55 'Source Sans 3',system-ui,sans-serif;background:var(--bg);color:var(--text);display:flex}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:700}
+#top{position:fixed;inset:0 0 auto;height:3px;z-index:30;overflow:hidden;display:none}
+#top.on{display:block}
+.indet{position:relative;overflow:hidden}
+#top:after,.indet:after{content:"";position:absolute;top:0;bottom:0;width:40%;background:var(--accent);animation:slide 1.1s infinite ease-in-out}
+@keyframes slide{from{left:-40%}to{left:100%}}
+aside{width:300px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:12px;padding:16px}
+h1{font-size:19px}
+.row{display:flex;align-items:center;gap:8px}
+.grow{flex:1;min-width:0}
+.mute{color:var(--mute);font-size:13px}
+#drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;cursor:pointer}
+#drop.over,#drop:hover{border-color:var(--accent);background:var(--card)}
+.bar{height:6px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.indet i{display:none}
+input[type=search]{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+#docs{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.doc{background:var(--card);border-radius:8px;padding:6px 6px 6px 10px}
+.doc span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skel{height:38px;flex:none;border-radius:8px;background:var(--card);animation:pulse 1s infinite alternate}
+@keyframes pulse{to{opacity:.35}}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+header{padding:10px 16px;border-bottom:1px solid var(--line)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mute)}
+.dot.ok{background:var(--ok)}.dot.no{background:var(--bad)}
+#log{flex:1;overflow:auto;padding:20px max(16px,calc((100% - 760px)/2));display:flex;flex-direction:column;gap:16px}
+.msg{max-width:88%}
+.msg.user{align-self:flex-end;background:var(--card);padding:9px 14px;border-radius:14px 14px 3px 14px;white-space:pre-wrap}
+.msg.bot{align-self:flex-start;width:88%}
+.body{white-space:pre-wrap;overflow-wrap:anywhere}
+.body code{background:var(--card);padding:1px 5px;border-radius:4px}
+.body pre{background:var(--card);padding:10px;border-radius:8px;overflow:auto}
+.body pre code{padding:0}
+.error{color:var(--bad)}
+.tools{margin-top:8px;flex-wrap:wrap}
+.tools button{font-size:13px;padding:2px 10px}
+details{margin-top:8px}
+summary{cursor:pointer;color:var(--mute)}
+.src{border-left:4px solid var(--accent);background:var(--card);padding:8px 12px;margin-top:6px;border-radius:0 8px 8px 0;font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 8px;justify-content:center}
+form{display:flex;gap:8px;align-items:flex-end;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+textarea{flex:1;resize:none;max-height:140px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#toasts{position:fixed;right:16px;top:60px;display:flex;flex-direction:column;gap:8px;z-index:20}
+.toast{background:var(--card);border-left:4px solid var(--ok);border-radius:8px;padding:10px 14px;max-width:320px;box-shadow:0 6px 20px #0006}
+.toast.bad{border-color:var(--bad)}
+dialog{margin:auto;background:var(--side);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:20px;max-width:340px}
+dialog::backdrop{background:#0008}
+.mob{display:none}
+#chats{max-height:28%;overflow:auto;display:flex;flex-direction:column;gap:2px;flex:none}
+.chat{flex:none;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;border-color:transparent}
+.chat.on{background:var(--card);border-color:var(--line)}
+@media(max-width:760px){
+ aside{position:fixed;inset:0 auto 0 0;z-index:10;transform:translateX(-101%);transition:transform .2s;width:min(320px,88vw)}
+ aside.open{transform:none;box-shadow:0 0 0 100vw #0008}
+ .mob{display:block}.msg.bot{width:100%;max-width:100%}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="top"></div>
+<aside id="side">
+  <div class="row"><h1 class="grow">RAG Assistant</h1><button class="mob" id="close" aria-label="Close documents">✕</button></div>
+  <button id="fresh" class="primary">New chat</button>
+  <div id="chats"></div>
+  <div id="drop" role="button" tabindex="0"><b>Drop PDFs here</b><div class="mute">or click to choose, up to 25 MB each</div></div>
+  <input type="file" id="file" accept=".pdf,application/pdf" multiple hidden>
+  <div id="up" hidden>
+    <div class="row mute"><span class="grow" id="upText"></span><button id="upCancel">Cancel</button></div>
+    <div class="bar" id="upBar" role="progressbar" aria-label="Upload progress"><i></i></div>
+  </div>
+  <input type="search" id="find" placeholder="Search documents" aria-label="Search documents">
+  <div id="docs"></div>
+  <div class="mute" id="count"></div>
+  <button id="clear">Delete all documents</button>
+</aside>
+<main>
+  <header class="row">
+    <button class="mob" id="menu" aria-label="Show documents">☰</button>
+    <span class="dot" id="dot"></span><span class="grow mute" id="status">Connecting…</span>
+    <button id="export">Export</button>
+    <button id="theme" aria-label="Switch theme">◐</button>
+  </header>
+  <div id="log" aria-live="polite"></div>
+  <div class="chips" id="chips"></div>
+  <form id="form">
+    <textarea id="q" rows="1" maxlength="4000" placeholder="Ask about your documents" aria-label="Question"></textarea>
+    <button class="primary" id="send">Send</button>
+  </form>
+</main>
+<div id="toasts" role="status"></div>
+<dialog id="ask"><form method="dialog" style="display:block;border:0;padding:0">
+  <p id="askText"></p>
+  <div class="row" style="justify-content:flex-end;margin-top:16px"><button value="no">Keep</button><button value="yes" class="primary">Delete</button></div>
+</form></dialog>
+<script>
+const API = '';            // same origin
+const MAX_MB = 25;
+const $ = id => document.getElementById(id);
+let docs = [], history = [], abort = null, upload = null, loading = 0;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function button(label, fn) {
+  const b = el('button', '', label);
+  b.type = 'button'; b.onclick = fn;
+  return b;
+}
+function toast(msg, bad) {
+  const t = el('div', 'toast' + (bad ? ' bad' : ''), msg);
+  $('toasts').append(t);
+  setTimeout(() => t.remove(), 4000);
+}
+function busy(n) { loading += n; $('top').classList.toggle('on', loading > 0); }
+
+async function api(path, opts) {
+  busy(1);
+  try {
+    const res = await fetch(API + path, opts);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `Request failed (${res.status})`);
+    return data;
+  } finally { busy(-1); }
+}
+const confirmBox = text => new Promise(done => {
+  const d = $('ask');
+  $('askText').textContent = text;
+  d.returnValue = '';
+  d.onclose = () => done(d.returnValue === 'yes');
+  d.showModal();
+});
+
+/* Documents */
+async function refresh() {
+  $('docs').replaceChildren(el('div','skel'), el('div','skel'), el('div','skel'));
+  try {
+    docs = (await api('/api/documents')).documents || [];
+    online(true);
+    renderDocs();
+  } catch {
+    online(false);
+    $('docs').replaceChildren(el('div','mute','Could not load documents. Check that the server is running.'), button('Try again', refresh));
+  }
+}
+function online(ok) {
+  $('dot').className = 'dot ' + (ok ? 'ok' : 'no');
+  $('status').textContent = ok ? 'Connected' : 'Server unreachable';
+}
+function renderDocs() {
+  const term = $('find').value.toLowerCase();
+  const rows = docs.filter(d => d.name.toLowerCase().includes(term)).map(d => {
+    const row = el('div', 'doc row');
+    const name = el('span', 'grow', d.name); name.title = d.name;
+    const del = button('✕', async () => {
+      if (!await confirmBox(`Delete ${d.name}?`)) return;
+      del.disabled = true;
+      try {
+        await api('/api/documents/' + encodeURIComponent(d.name), {method:'DELETE'});
+        toast('Document deleted'); refresh();
+      } catch (e) { del.disabled = false; toast(e.message, true); }
+    });
+    del.setAttribute('aria-label', 'Delete ' + d.name);
+    row.append(name, el('span', 'mute', d.size_kb + ' KB'), del);
+    return row;
+  });
+  $('docs').replaceChildren(...(rows.length ? rows : [el('div','mute', docs.length ? 'No matching documents' : 'No documents yet. Add a PDF to start.')]));
+  $('count').textContent = `${docs.length} document${docs.length === 1 ? '' : 's'}`;
+  $('clear').disabled = !docs.length;
+}
+
+/* Upload: XHR, because fetch cannot report upload progress */
+function send(files) {
+  if (upload) return toast('Wait for the current upload to finish', true);
+  const good = [...files].filter(f => {
+    const ok = /\.pdf$/i.test(f.name) && f.size <= MAX_MB * 1048576;
+    if (!ok) toast(`Skipped ${f.name}: PDF up to ${MAX_MB} MB only`, true);
+    return ok;
+  });
+  if (!good.length) return;
+  const form = new FormData();
+  good.forEach(f => form.append('files', f));
+  const bar = $('upBar'), fill = bar.firstElementChild;
+  let timer;
+  upload = new XMLHttpRequest();
+  $('up').hidden = false;
+  bar.classList.remove('indet'); fill.style.width = '0';
+  $('upText').textContent = 'Uploading 0%';
+  upload.upload.onprogress = e => {
+    if (!e.lengthComputable) return;
+    const p = Math.round(e.loaded / e.total * 100);
+    fill.style.width = p + '%'; bar.setAttribute('aria-valuenow', p);
+    $('upText').textContent = `Uploading ${p}%`;
+  };
+  upload.upload.onload = () => {       // server is now parsing and embedding
+    bar.classList.add('indet'); bar.removeAttribute('aria-valuenow');
+    $('upCancel').hidden = true;
+    const t0 = Date.now();
+    timer = setInterval(() => $('upText').textContent = `Indexing… ${Math.round((Date.now()-t0)/1000)}s`, 500);
+  };
+  upload.onloadend = () => {
+    clearInterval(timer);
+    let data = {};
+    try { data = JSON.parse(upload.responseText); } catch {}
+    if (upload.status >= 200 && upload.status < 300) {
+      toast(`Added ${data.saved_files?.length ?? good.length} PDF(s), ${data.total_chunks ?? '?'} chunks`);
+      refresh();
+    } else if (!upload.aborted) toast(typeof data.detail === 'string' ? data.detail : 'Upload failed. Try again.', true);
+    upload = null; $('up').hidden = true; $('upCancel').hidden = false; $('file').value = '';
+  };
+  upload.open('POST', API + '/api/upload');
+  upload.send(form);
+}
+
+/* Chat */
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// Escape first, then format, so model output cannot inject HTML
+const format = s => esc(s)
+  .replace(/```\w*\n?([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+  .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+  .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+
+function add(node) { $('log').append(node); $('log').scrollTop = $('log').scrollHeight; return node; }
+
+const chats = [];
+let chat;
+function welcome() {
+  if (chat && !chat.history.length) return show(chat);   // reuse an empty chat
+  const c = {title:'', history:[], nodes:[el('div','msg bot','Add your PDFs, then ask a question about them.')]};
+  chats.unshift(c);
+  show(c);
+}
+function show(c) {
+  if (abort) abort.abort();
+  if (chat) chat.nodes = [...$('log').childNodes];
+  chat = c; history = c.history;
+  $('log').replaceChildren(...c.nodes);
+  $('chips').replaceChildren(...(history.length ? [] : ['Summarize the documents','List the key points','What dates and deadlines are mentioned?']
+    .map(t => button(t, () => ask(t)))));
+  $('side').classList.remove('open');
+  renderChats();
+}
+function renderChats() {
+  $('chats').replaceChildren(...chats.filter(c => c.title).map(c => {
+    const b = button(c.title, () => show(c));
+    b.className = 'chat' + (c === chat ? ' on' : '');
+    return b;
+  }));
+}
+async function ask(text) {
+  text = text.trim();
+  if (!text || abort) return;
+  if (!docs.length) return toast('Add a PDF first', true);
+  $('chips').replaceChildren();
+  add(el('div','msg user', text));
+  history.push('You: ' + text);
+  if (!chat.title) { chat.title = text.slice(0, 40); renderChats(); }
+  $('q').value = ''; $('q').style.height = 'auto';
+  await answer(text);
+}
+async function answer(text) {
+  const box = add(el('div','msg bot'));
+  const note = el('div','mute','Searching your documents…');
+  const bar = el('div','bar indet');
+  box.append(note, bar);
+  const t0 = Date.now();
+  const timer = setInterval(() => {
+    const s = Math.round((Date.now()-t0)/1000);
+    note.textContent = (s < 4 ? 'Searching your documents… ' : 'Writing the answer… ') + s + 's';
+  }, 500);
+  abort = new AbortController();
+  $('send').textContent = 'Stop';
+  try {
+    const data = await api('/api/ask', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question:text}), signal:abort.signal});
+    online(true);
+    const body = el('div','body'); body.innerHTML = format(data.answer || 'No answer returned.');
+    box.replaceChildren(body);
+    if (data.sources?.length) {
+      const d = el('details');
+      d.append(el('summary','', `Sources (${data.sources.length})`));
+      data.sources.forEach(s => {
+        const item = el('div','src');
+        item.append(el('b','', `${s.file}, page ${s.page}`), el('div','', s.snippet));
+        d.append(item);
+      });
+      box.append(d);
+    }
+    const tools = el('div','row tools');
+    tools.append(
+      button('Copy', () => navigator.clipboard.writeText(data.answer).then(() => toast('Copied'), () => toast('Copy failed', true))),
+      button('Regenerate', () => { if (!abort) answer(text); }),
+      el('span','mute', ((Date.now()-t0)/1000).toFixed(1) + 's'));
+    box.append(tools);
+    history.push('Assistant: ' + data.answer);
+  } catch (e) {
+    const stopped = e.name === 'AbortError';
+    box.replaceChildren(el('div', stopped ? 'mute' : 'error', stopped ? 'Stopped' : e.message),
+      button('Retry', () => { if (!abort) { box.remove(); answer(text); } }));
+  } finally {
+    clearInterval(timer);
+    abort = null; $('send').textContent = 'Send';
+    $('log').scrollTop = $('log').scrollHeight;
+  }
+}
+
+/* Events */
+$('form').onsubmit = e => { e.preventDefault(); abort ? abort.abort() : ask($('q').value); };
+$('q').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask($('q').value); } };
+$('q').oninput = e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; };
+$('drop').onclick = () => $('file').click();
+$('drop').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+$('file').onchange = e => send(e.target.files);
+['dragover','drop'].forEach(n => addEventListener(n, e => e.preventDefault()));
+$('drop').ondragover = () => $('drop').classList.add('over');
+$('drop').ondragleave = () => $('drop').classList.remove('over');
+$('drop').ondrop = e => { $('drop').classList.remove('over'); send(e.dataTransfer.files); };
+$('upCancel').onclick = () => { upload.aborted = true; upload.abort(); };
+$('find').oninput = renderDocs;
+$('clear').onclick = async () => {
+  if (!await confirmBox('Delete all PDFs and reset the index?')) return;
+  try { const d = await api('/api/clear', {method:'POST'}); toast(`Removed ${d.deleted_count} document(s)`); refresh(); }
+  catch (e) { toast(e.message, true); }
+};
+$('menu').onclick = () => $('side').classList.add('open');
+$('close').onclick = () => $('side').classList.remove('open');
+$('fresh').onclick = welcome;
+$('export').onclick = () => {
+  if (!history.length) return toast('Nothing to export yet', true);
+  const a = el('a');
+  a.href = URL.createObjectURL(new Blob([history.join('\n\n')], {type:'text/plain'}));
+  a.download = 'rag-chat.txt'; a.click();
+  URL.revokeObjectURL(a.href);
+};
+$('theme').onclick = () => {
+  const r = document.documentElement;
+  r.dataset.theme = r.dataset.theme === 'light' ? 'dark' : 'light';
+};
+welcome();
+refresh();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+myenv/
+.venv/
+venv/
+env/
+virtualenv/
+__pycache__/
+*.py[cod]
